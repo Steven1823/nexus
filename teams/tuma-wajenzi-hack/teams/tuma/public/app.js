@@ -152,7 +152,7 @@
 
   function shareBlock(url, msg) {
     return `
-      <div class="qr"><img src="/api/qr?data=${encodeURIComponent(url)}" alt="QR code for the link" /></div>
+      <div class="qr"><img src="/api/qr?data=${encodeURIComponent(url)}&amp;v=2" alt="QR code for the link" /></div>
       <div class="copy-box"><code>${esc(url)}</code><button class="btn btn-soft btn-sm" data-copy="${esc(url)}">${icon('copy')}</button></div>
       <div class="share-row">
         <a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg + ' ' + url)}">${icon('whatsapp')}WhatsApp</a>
@@ -526,6 +526,11 @@
             }
           })
           .catch((err) => {
+            if (stream) {
+              stream.getTracks().forEach(track => track.stop());
+              stream = null;
+            }
+            if (video) video.srcObject = null;
             if (active) {
               status.textContent = err && err.name === 'NotAllowedError'
                 ? 'Allow camera access to scan. You can also enter the wallet address manually.'
@@ -631,7 +636,7 @@
       onMount: (b) => {
         const views = {
           link: () => `${shareBlock(payUrl, `Pay me on Tuma (@${user.tag}):`)}<p class="center muted" style="font-size:13px">Anyone with Tuma can scan this to pay @${esc(user.tag)}.</p>`,
-          addr: () => `<div class="qr"><img src="/api/qr?data=${encodeURIComponent(user.address)}" alt="QR code of your wallet address" /></div>
+          addr: () => `<div class="qr"><img src="/api/qr?data=${encodeURIComponent(user.address)}&amp;v=2" alt="QR code of your wallet address" /></div>
             <div class="copy-box"><code>${esc(user.address)}</code><button class="btn btn-soft btn-sm" data-copy="${esc(user.address)}">${icon('copy')}</button></div>
             <div class="info">${icon('info')}<span>This is your unique Tuma wallet address. Use it for payments from other wallets and apps.</span></div>`,
           phone: () => `<div class="result"><div class="pulse t-mpesa" style="background:none">${icon('phone')}</div>

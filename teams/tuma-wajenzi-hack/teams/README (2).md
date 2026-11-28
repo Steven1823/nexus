@@ -46,6 +46,7 @@ Inspired by [MiniPay](https://minipay.to/): phone-first, stablecoin-style dollar
 - 🌍 **Local and international**: balances are held in a dollar unit and shown in your currency. Send KES, the recipient gets UGX or GBP, and you see the conversion before you send. 10 currencies are supported.
 - 🙋 **Request** money from a specific person (it shows up in their app) or as a shareable link anyone can pay.
 - 📥 **Receive** with a QR pay link, your wallet address or your phone number.
+- 📷 **Scan to pay**: use the dashboard camera scanner to scan a Tuma pay link or wallet address QR code.
 - 🎁 **Cash links**: lock money into a link, share it anywhere, and the recipient claims it to a Tuma wallet **or straight to M-Pesa / Airtel Money with no account**. You can cancel unclaimed links, and expired links refund themselves.
 - 📱 **M-Pesa & Airtel Money**: top up with a phone prompt (STK push) and withdraw back to mobile money. A real Safaricom Daraja STK push is built in; everything else runs in a clear sandbox mode.
 - 🔐 PIN sign-in (scrypt-hashed), hashed session tokens, hashed link secrets, rate limiting on sign-in and claims.
