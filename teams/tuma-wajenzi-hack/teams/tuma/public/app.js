@@ -7,6 +7,7 @@
     send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/>',
     request: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
     receive: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+    scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 12h8"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     out: '<path d="M7 17 17 7"/><path d="M8 7h9v9"/>',
@@ -109,6 +110,7 @@
   window.addEventListener('popstate', render);
 
   // ---------- bottom sheet ----------
+  let activeSheetCleanup = null;
   function sheet({ title, sub, ico = 'send', tone = 't-mint', body, onMount, onClose }) {
     closeSheet();
     const root = $('#sheet-root');
@@ -124,8 +126,9 @@
           <div class="sheet-body">${body}</div>
         </div>
       </div>`;
+    activeSheetCleanup = onClose || null;
     const bd = $('.sheet-backdrop', root);
-    bd.addEventListener('click', (e) => { if (e.target.hasAttribute('data-close') || e.target.closest('.close')) { closeSheet(); onClose && onClose(); } });
+    bd.addEventListener('click', (e) => { if (e.target.hasAttribute('data-close') || e.target.closest('.close')) closeSheet(); });
     document.addEventListener('keydown', escClose);
     const sb = $('.sheet-body', root);
     onMount && onMount(sb);
@@ -133,7 +136,13 @@
     return sb;
   }
   function escClose(e) { if (e.key === 'Escape') closeSheet(); }
-  function closeSheet() { $('#sheet-root').innerHTML = ''; document.removeEventListener('keydown', escClose); }
+  function closeSheet() {
+    const cleanup = activeSheetCleanup;
+    activeSheetCleanup = null;
+    if (cleanup) cleanup();
+    $('#sheet-root').innerHTML = '';
+    document.removeEventListener('keydown', escClose);
+  }
   const setBody = (html) => { const b = $('#sheet-root .sheet-body'); if (b) b.innerHTML = html; return b; };
 
   function successView(title, text, extra = '') {
@@ -321,6 +330,7 @@
 
         <section class="actions" aria-label="Actions">
           <button class="action" data-act="send"><div class="ico t-mint">${icon('send')}</div><span>Send</span><small>to anyone</small></button>
+          <button class="action" data-act="scan"><div class="ico t-blue">${icon('scan')}</div><span>Scan QR</span><small>to pay</small></button>
           <button class="action" data-act="request"><div class="ico t-lime">${icon('request')}</div><span>Request</span><small>ask to be paid</small></button>
           <button class="action" data-act="receive"><div class="ico t-violet">${icon('receive')}</div><span>Receive</span><small>QR &amp; address</small></button>
           <button class="action" data-act="link"><div class="ico t-orange">${icon('gift')}</div><span>Cash link</span><small>money in a link</small></button>
@@ -408,6 +418,122 @@
   // ---------- actions ----------
   function curSelect(id, sel) {
     return `<select class="select" id="${id}" aria-label="Currency">${Object.values(S.config.currencies).map(c => `<option value="${c.code}" ${c.code === sel ? 'selected' : ''}>${c.flag} ${c.code}</option>`).join('')}</select>`;
+  }
+
+  function qrDestination(rawValue) {
+    const value = String(rawValue || '').trim();
+    if (/^0x[a-f0-9]{40}$/i.test(value)) return { recipient: value };
+    if (/^@?[a-z][a-z0-9]{0,19}$/i.test(value)) {
+      return { recipient: value.charAt(0) === '@' ? value : '@' + value };
+    }
+
+    let url;
+    try { url = new URL(value, location.origin); }
+    catch { return null; }
+    if (url.origin !== location.origin) return null;
+
+    const pay = url.pathname.match(/^\/p\/([a-z][a-z0-9]{0,19})\/?$/i);
+    if (pay) return { recipient: '@' + pay[1] };
+    if (/^\/(?:c|r)\/[a-z0-9_-]+\/?$/i.test(url.pathname)) {
+      return { path: url.pathname + url.search + url.hash };
+    }
+    return null;
+  }
+
+  function openQrScanner() {
+    let active = true;
+    let stream = null;
+    let scanTimer = null;
+    let video = null;
+
+    const stop = () => {
+      active = false;
+      if (scanTimer !== null) clearTimeout(scanTimer);
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+      if (video) video.srcObject = null;
+    };
+
+    sheet({
+      title: 'Scan a QR code',
+      sub: 'Scan a Tuma pay link or wallet address',
+      ico: 'scan',
+      tone: 't-blue',
+      body: `
+        <div class="qr-scan-frame">
+          <video id="qr-video" autoplay muted playsinline aria-label="Camera preview"></video>
+          <span class="qr-scan-target" aria-hidden="true"></span>
+        </div>
+        <p id="qr-scan-status" class="qr-scan-status center muted" aria-live="polite">Starting camera…</p>
+        <button class="btn btn-ghost btn-block" id="qr-manual" type="button">Enter recipient manually</button>`,
+      onClose: stop,
+      onMount: (b) => {
+        video = $('#qr-video', b);
+        const status = $('#qr-scan-status', b);
+        $('#qr-manual', b).onclick = () => { closeSheet(); openSend(); };
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof window.BarcodeDetector !== 'function') {
+          status.textContent = 'Camera scanning is not supported in this browser. Enter the wallet address manually or scan with your phone camera.';
+          return;
+        }
+
+        let detector;
+        try { detector = new window.BarcodeDetector({ formats: ['qr_code'] }); }
+        catch {
+          status.textContent = 'QR scanning is unavailable in this browser. Enter the wallet address manually.';
+          return;
+        }
+
+        const scan = async () => {
+          if (!active) return;
+          if (video.readyState < 2) {
+            scanTimer = setTimeout(scan, 150);
+            return;
+          }
+          try {
+            const codes = await detector.detect(video);
+            if (codes.length) {
+              const destination = qrDestination(codes[0].rawValue);
+              if (!destination) {
+                status.textContent = 'That QR code is not a supported Tuma address or payment link. Try another code.';
+              } else {
+                closeSheet();
+                if (destination.recipient) openSend(destination.recipient);
+                else navigate(destination.path);
+                return;
+              }
+            }
+          } catch {
+            status.textContent = 'Could not read the QR code. Hold the camera steady and try again.';
+          }
+          if (active) scanTimer = setTimeout(scan, 250);
+        };
+
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+          .then(async (cameraStream) => {
+            if (!active) {
+              cameraStream.getTracks().forEach(track => track.stop());
+              return;
+            }
+            stream = cameraStream;
+            video.srcObject = stream;
+            await video.play();
+            if (active) {
+              status.textContent = 'Point your camera at the QR code.';
+              scan();
+            }
+          })
+          .catch((err) => {
+            if (active) {
+              status.textContent = err && err.name === 'NotAllowedError'
+                ? 'Allow camera access to scan. You can also enter the wallet address manually.'
+                : 'Could not start the camera. Check camera permissions or enter the wallet address manually.';
+            }
+          });
+      }
+    });
   }
 
   function openSend(prefill = '') {
@@ -619,7 +745,7 @@
     setTimeout(poll, 1200);
   }
 
-  const ACTIONS = { send: () => openSend(), request: openRequest, receive: openReceive, link: openLink, deposit: () => openMomo('deposit'), withdraw: () => openMomo('withdraw') };
+  const ACTIONS = { send: () => openSend(), scan: openQrScanner, request: openRequest, receive: openReceive, link: openLink, deposit: () => openMomo('deposit'), withdraw: () => openMomo('withdraw') };
 
   // ---------- public pages ----------
   function publicShell(inner) {

@@ -2,7 +2,7 @@
 
 **Money that moves like a message.**
 
-Tuma is a mobile-first wallet prototype for sending, requesting, and receiving money across borders using a phone number, `@tag`, wallet address, QR code, or shareable link. Cash links let a recipient claim funds into a Tuma wallet or to mobile money in the demo.
+Tuma is a mobile-first wallet prototype for sending, requesting, and receiving money across borders using a phone number, `@tag`, wallet address, QR code, or shareable link. Scan a Tuma QR code from the dashboard to start a payment. Cash links let a recipient claim funds into a Tuma wallet or to mobile money in the demo.
 
 ## Demo
 
