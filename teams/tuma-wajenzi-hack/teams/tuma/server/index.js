@@ -513,7 +513,7 @@ app.post('/api/momo/mpesa/callback', (req, res) => {
 app.get('/api/qr', wrap(async (req, res) => {
   const data = String(req.query.data || '').slice(0, 500);
   if (!data) fail(400, 'Missing data');
-  const svg = await QRCode.toString(data, { type: 'svg', margin: 1, color: { dark: '#0B1F33', light: '#FFFFFF' } });
+  const svg = await QRCode.toString(data, { type: 'svg', width: 320, margin: 4, color: { dark: '#0B1F33', light: '#FFFFFF' } });
   res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(svg);
 }));
 
